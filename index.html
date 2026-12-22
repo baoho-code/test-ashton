@@ -377,7 +377,25 @@
             font-weight: 600;
         }
         .slicer-card select option { background: #0f172a; color: #fff; }
-
+.slicer-search-input {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.16);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 4px;
+            padding: 2px 5px;
+            margin-bottom: 3px;
+            font-size: 10.5px;
+            outline: none;
+            box-sizing: border-box;
+        }
+        .slicer-search-input::placeholder {
+            color: rgba(255, 255, 255, 0.72);
+        }
+        .slicer-search-input:focus {
+            background: rgba(0, 0, 0, 0.30);
+            border-color: rgba(255, 255, 255, 0.65);
+        }
         .slicer-meta {
             flex: 0 0 auto;
             margin-left: auto;
@@ -1328,19 +1346,35 @@ body.focus-mode #exitFocusBtn {
             <button type="button" class="sidebar-close-btn" onclick="toggleMobileSidebar(false)">✕</button>
         </div>
 
-        <h3>Flexible Excel / CSV Import</h3>
-        <button class="primary-btn" onclick="document.getElementById('excelFilesInput').click()">Import Excel / CSV (Pick Header Row)</button>
-        <input type="file" id="excelFilesInput" multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(event)">
-        <button onclick="document.getElementById('excelFolderInput').click()">Import Folder (.xlsx/.csv)</button>
-        <input type="file" id="excelFolderInput" webkitdirectory directory multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(event)">
-        <button class="teal-btn" onclick="openHeaderPickerForCurrentFile()">Re-Pick Header Row & Mapping</button>
-        <button onclick="loadSampleData()">Reload Default Fact_Violations.xlsx</button>
+<h3>1. Default Dataset</h3>
+        <div class="sidebar-subbox" style="margin-bottom:10px;border:1px solid #334155;border-radius:8px;padding:8px;">
+            <div style="font-size:11px;color:#cbd5e1;margin-bottom:6px;">
+                Pinned baseline: <strong>Fact_Violations.xlsx</strong>
+            </div>
+            <button type="button" class="primary-btn w-100" onclick="switchToDefaultDataset()" style="border:1px solid #60a5fa;border-radius:6px;margin-bottom:6px;">View Default Fact_Violations.xlsx</button>
+            <button type="button" class="w-100" onclick="loadSampleData()" style="border:1px solid #64748b;border-radius:6px;">Reload Default Data</button>
+        </div>
 
-        <label for="datasetSelect">Active Dataset / Sheet</label>
-        <select id="datasetSelect" onchange="switchActiveDataset()">
-            <option value="">-- No dataset loaded --</option>
-        </select>
-        <div id="dataStatus" class="status-box">Upload any Excel/CSV file (any header row) to auto-detect columns and build executive charts.</div>
+        <h3>2. External Excel Files (Same Format)</h3>
+        <div class="sidebar-subbox" style="margin-bottom:10px;border:1px solid #334155;border-radius:8px;padding:8px;">
+            <button type="button" class="teal-btn w-100" onclick="document.getElementById('externalExcelInput').click()" style="border:1px solid #2dd4bf;border-radius:6px;margin-bottom:6px;">+ Upload Excel File(s)</button>
+            <input type="file" id="externalExcelInput" multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExternalSameFormatUpload(event)">
+            <label for="externalDatasetSelect" style="margin-top:4px;">Imported External Files</label>
+            <select id="externalDatasetSelect" onchange="switchExternalDataset()" style="border:1px solid #64748b;border-radius:6px;margin-bottom:6px;">
+                <option value="">-- No external files uploaded --</option>
+            </select>
+            <div class="d-flex gap-2" style="margin-bottom:6px;">
+                <button type="button" class="flex-fill" style="margin:0;padding:5px 8px;border:1px solid #64748b;border-radius:6px;" onclick="viewMergedExternalDatasets()">Merge All External</button>
+                <button type="button" style="margin:0;padding:5px 10px;border:1px solid #f97316;color:#fdba74;border-radius:6px;" onclick="removeSelectedExternalDataset()">Remove</button>
+            </div>
+            <button type="button" class="w-100" style="margin:0;font-size:11px;padding:5px 8px;border:1px solid #ef4444;color:#fca5a5;border-radius:6px;" onclick="clearAllExternalDatasets()">Clear All External Files</button>
+        </div>
+
+        <!-- Keep legacy hidden controls so existing buttons/functions never break -->
+        <input type="file" id="excelFilesInput" multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(event)">
+        <input type="file" id="excelFolderInput" webkitdirectory directory multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(event)">
+        <select id="datasetSelect" style="display:none;" onchange="switchActiveDataset()"></select>
+        <div id="dataStatus" class="status-box">Default Fact_Violations.xlsx is active. Upload additional same-format Excel files in Area 2.</div>
 <h3>Quick Analysis & View</h3>
 <div class="sidebar-subbox">
     <div id="dataRefreshBadge" class="status-box" style="margin-bottom:6px;">No source loaded</div>
@@ -2565,16 +2599,189 @@ function loadCustomWorkspace(slot) {
     function getActiveRecords() { return getActiveDataset()?.records || []; }
     function getActiveColumns() { return getActiveDataset()?.columns || []; }
 
+    const DEFAULT_DATASET_ID = "Fact_Violations.xlsx::Fact Violation";
+    const MERGED_EXTERNAL_ID = "__MERGED_EXTERNAL__";
+
+    function isExternalDatasetId(id) {
+        return !!id && id !== DEFAULT_DATASET_ID && id !== MERGED_EXTERNAL_ID;
+    }
+
+    function normalizeSameFormatRows(rawRows, fileName) {
+        const hIdx = detectBestHeaderRow(rawRows);
+        const rawHeaders = extractHeaders(rawRows[hIdx] || []);
+        const records = rawRows.slice(hIdx + 1)
+            .filter(r => Array.isArray(r) && r.some(c => String(c ?? "").trim() !== ""))
+            .map(r => {
+                const o = { _sourceFile: fileName };
+                rawHeaders.forEach((h, c) => { o[h] = r[c] ?? ""; });
+                const p = parseDateSafe(o["Date"]);
+                if (o["Date"] !== undefined) o["Date"] = p.formatted;
+                o._isoDate = p.iso;
+                if (o["Year"] !== undefined && o["Year"] !== "Unidentified") o["Year"] = String(o["Year"]);
+                o["Finding Keyword"] = classifyKeyword(o["Finding"]);
+                return o;
+            });
+        const cols = rawHeaders.includes("Finding Keyword") ? rawHeaders : [...rawHeaders, "Finding Keyword"];
+        return { cols, records, rawSlice: rawRows.slice(0, 200) };
+    }
+
+    async function handleExternalSameFormatUpload(event) {
+        const files = Array.from(event.target.files || []).filter(f => /\.(xlsx|xls|csv)$/i.test(f.name));
+        event.target.value = "";
+        if (!files.length) { showToast("Select valid .xlsx, .xls, or .csv file(s)."); return; }
+        if (typeof XLSX === "undefined") { showToast("Excel library still loading."); return; }
+
+        let addedCount = 0, totalRows = 0, lastId = "";
+        for (const file of files) {
+            try {
+                const buffer = await file.arrayBuffer();
+                const wb = XLSX.read(buffer, { type: "array" });
+                const sheetName = wb.SheetNames[0];
+                const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: "" });
+                const { cols, records, rawSlice } = normalizeSameFormatRows(rawRows, file.name);
+                const dsId = `ext_${file.name}::${sheetName}`;
+                datasets[dsId] = {
+                    id: dsId,
+                    isDefault: false,
+                    label: `${file.name} (${sheetName} • ${records.length} rows)`,
+                    fileName: file.name,
+                    sheetName,
+                    headerRowNumber: 1,
+                    columns: cols,
+                    headers: cols,
+                    records,
+                    importedAt: new Date().toISOString(),
+                    roleMap: { dateCol: "Date", categoryCol: "Violation", siteCol: "Site", subCol: "Camera Number", findingCol: "Finding", metricCol: "Key Violation" },
+                    rawRows: rawSlice
+                };
+                lastId = dsId;
+                addedCount++;
+                totalRows += records.length;
+            } catch (err) {
+                console.error("Failed to import", file.name, err);
+                showToast(`Could not read "${file.name}".`);
+            }
+        }
+
+        if (addedCount > 0) {
+            refreshDatasetDropdown(lastId);
+            autoBuildDashboard();
+            document.getElementById("dataStatus").textContent = `Imported ${addedCount} external file(s) (${totalRows} rows). Default Fact_Violations.xlsx is untouched.`;
+            showToast(`Added ${addedCount} external file(s) (${totalRows} rows).`);
+        }
+    }
+
+    function switchToDefaultDataset() {
+        if (!datasets[DEFAULT_DATASET_ID]) { loadSampleData(); return; }
+        activeDatasetId = DEFAULT_DATASET_ID;
+        activeFilters = {};
+        const extSel = document.getElementById("externalDatasetSelect");
+        if (extSel) extSel.value = "";
+        buildDynamicSlicers();
+        autoBuildDashboard();
+        document.getElementById("dataStatus").textContent = `Viewing Default: Fact_Violations.xlsx (${datasets[DEFAULT_DATASET_ID].records.length} rows).`;
+    }
+
+    function switchExternalDataset() {
+        const val = document.getElementById("externalDatasetSelect").value;
+        if (!val) { switchToDefaultDataset(); return; }
+        if (val === MERGED_EXTERNAL_ID) { viewMergedExternalDatasets(); return; }
+        if (!datasets[val]) return;
+        activeDatasetId = val;
+        activeFilters = {};
+        buildDynamicSlicers();
+        autoBuildDashboard();
+        document.getElementById("dataStatus").textContent = `Viewing External: ${datasets[val].label}`;
+    }
+
+    function viewMergedExternalDatasets() {
+        const extIds = Object.keys(datasets).filter(isExternalDatasetId);
+        if (!extIds.length) { showToast("Upload at least one external Excel file first."); return; }
+        const allCols = Array.from(new Set(extIds.flatMap(id => datasets[id].columns || [])));
+        const mergedRecords = extIds.flatMap(id => datasets[id].records || []);
+        datasets[MERGED_EXTERNAL_ID] = {
+            id: MERGED_EXTERNAL_ID,
+            isDefault: false,
+            label: `Merged External (${extIds.length} files • ${mergedRecords.length} rows)`,
+            fileName: "Merged_External_Files.xlsx",
+            sheetName: "Merged",
+            headerRowNumber: 1,
+            columns: allCols,
+            headers: allCols,
+            records: mergedRecords,
+            importedAt: new Date().toISOString(),
+            roleMap: { dateCol: "Date", categoryCol: "Violation", siteCol: "Site", subCol: "Camera Number", findingCol: "Finding", metricCol: "Key Violation" },
+            rawRows: []
+        };
+        activeDatasetId = MERGED_EXTERNAL_ID;
+        activeFilters = {};
+        refreshDatasetDropdown(MERGED_EXTERNAL_ID);
+        autoBuildDashboard();
+        document.getElementById("dataStatus").textContent = `Viewing Merged External (${extIds.length} files, ${mergedRecords.length} rows).`;
+    }
+
+    function removeSelectedExternalDataset() {
+        const extSel = document.getElementById("externalDatasetSelect");
+        const val = extSel?.value;
+        if (!isExternalDatasetId(val)) { showToast("Select a single external file to remove."); return; }
+        delete datasets[val];
+        delete datasets[MERGED_EXTERNAL_ID];
+        refreshDatasetDropdown(DEFAULT_DATASET_ID);
+        autoBuildDashboard();
+        showToast("Removed selected external file.");
+    }
+
+    function clearAllExternalDatasets() {
+        Object.keys(datasets).filter(k => k !== DEFAULT_DATASET_ID).forEach(k => delete datasets[k]);
+        refreshDatasetDropdown(DEFAULT_DATASET_ID);
+        autoBuildDashboard();
+        document.getElementById("dataStatus").textContent = "Cleared all external files. Back to Default Fact_Violations.xlsx.";
+        showToast("Cleared all external files.");
+    }
+
     function refreshDatasetDropdown(selectId) {
         const sel = document.getElementById("datasetSelect");
-        sel.innerHTML = "";
-        Object.keys(datasets).forEach(k => { const o = document.createElement("option"); o.value = k; o.textContent = datasets[k].label; sel.appendChild(o); });
-        activeDatasetId = selectId && datasets[selectId] ? selectId : Object.keys(datasets)[0] || "";
-        sel.value = activeDatasetId;
+        if (sel) {
+            sel.innerHTML = "";
+            Object.keys(datasets).forEach(k => {
+                const o = document.createElement("option");
+                o.value = k;
+                o.textContent = datasets[k].label;
+                sel.appendChild(o);
+            });
+        }
+
+        const extSel = document.getElementById("externalDatasetSelect");
+        const extIds = Object.keys(datasets).filter(isExternalDatasetId);
+        if (extSel) {
+            extSel.innerHTML = "";
+            const placeholder = document.createElement("option");
+            placeholder.value = "";
+            placeholder.textContent = extIds.length ? `-- Select external file (${extIds.length}) --` : "-- No external files uploaded --";
+            extSel.appendChild(placeholder);
+            if (extIds.length > 1) {
+                const mergedOpt = document.createElement("option");
+                mergedOpt.value = MERGED_EXTERNAL_ID;
+                mergedOpt.textContent = `★ Merge All External (${extIds.length} files)`;
+                extSel.appendChild(mergedOpt);
+            }
+            extIds.forEach(k => {
+                const o = document.createElement("option");
+                o.value = k;
+                o.textContent = datasets[k].label;
+                extSel.appendChild(o);
+            });
+        }
+
+        activeDatasetId = selectId && datasets[selectId] ? selectId : (datasets[DEFAULT_DATASET_ID] ? DEFAULT_DATASET_ID : Object.keys(datasets)[0] || "");
+        if (sel) sel.value = activeDatasetId;
+        if (extSel) extSel.value = (activeDatasetId === DEFAULT_DATASET_ID) ? "" : activeDatasetId;
+
         activeFilters = {};
         buildDynamicSlicers();
         updateAllReadouts();
     }
+
     function switchActiveDataset() {
         activeDatasetId = document.getElementById("datasetSelect").value;
         activeFilters = {};
@@ -2603,29 +2810,194 @@ function loadCustomWorkspace(slot) {
     });
 }
 
+let slicerSearchTerms = {};
+
+    function compareSlicerValuesChrono(col, a, b) {
+        const sA = String(a ?? "").trim();
+        const sB = String(b ?? "").trim();
+        const lA = sA.toLowerCase();
+        const lB = sB.toLowerCase();
+
+        // Keep blank / unidentified / unknown values at the bottom
+        const isUnk = s => !s || s === "unidentified" || s === "unknown" || s === "none" || s === "n/a";
+        if (isUnk(lA) && !isUnk(lB)) return 1;
+        if (!isUnk(lA) && isUnk(lB)) return -1;
+        if (isUnk(lA) && isUnk(lB)) return sA.localeCompare(sB);
+
+        const c = String(col || "").toLowerCase();
+
+        // 1. Year (numeric ascending)
+        if (/year/.test(c) && !/half/.test(c)) {
+            const nA = Number(sA), nB = Number(sB);
+            if (Number.isFinite(nA) && Number.isFinite(nB)) return nA - nB;
+        }
+
+        // 2. Half Year (H1, H2, 2026-H1, Half 1...)
+        if (/half/.test(c)) {
+            const hRank = s => {
+                const m = s.match(/(\d{4})?\D*h(?:alf)?\s*([12])/i) || s.match(/(\d{4})?\D*([12])$/);
+                if (m) return (Number(m[1] || 0) * 10) + Number(m[2]);
+                return 999999;
+            };
+            const rA = hRank(sA), rB = hRank(sB);
+            if (rA !== rB) return rA - rB;
+        }
+
+        // 3. Quadrant / Quarter (Q1–Q4, 2026-Q1, Quadrant 1...)
+        if (/quadrant|quarter/.test(c)) {
+            const qRank = s => {
+                const m = s.match(/(\d{4})?\D*(?:q|quadrant|quarter)\s*([1-4])/i) || s.match(/(\d{4})?\D*([1-4])$/);
+                if (m) return (Number(m[1] || 0) * 10) + Number(m[2]);
+                return 999999;
+            };
+            const rA = qRank(sA), rB = qRank(sB);
+            if (rA !== rB) return rA - rB;
+        }
+
+        // 4. Month (2026-01, Jan, January, 1–12...)
+        if (/month/.test(c)) {
+            const mRank = s => {
+                const ym = s.match(/^(\d{4})[-/\s](\d{1,2})$/);
+                if (ym) return Number(ym[1]) * 100 + Number(ym[2]);
+                const n = Number(s);
+                if (Number.isFinite(n) && n >= 1 && n <= 12) return n;
+                const idx = MONTH_NAMES.findIndex(m => m.toLowerCase().startsWith(s.slice(0, 3).toLowerCase()));
+                return idx >= 0 ? idx + 1 : 999999;
+            };
+            const rA = mRank(sA), rB = mRank(sB);
+            if (rA !== rB) return rA - rB;
+        }
+
+        // 5. Week (W1, Week 1, 2026-W01...)
+        if (/week/.test(c)) {
+            const wRank = s => {
+                const m = s.match(/(?:(\d{4})\D+)?(?:w|week)?\s*(\d{1,2})/i);
+                if (m) return (Number(m[1] || 0) * 100) + Number(m[2]);
+                return 999999;
+            };
+            const rA = wRank(sA), rB = wRank(sB);
+            if (rA !== rB) return rA - rB;
+        }
+
+        // 6. Day of Week (Monday → Sunday)
+        if (/day/.test(c)) {
+            const DAY_MON_SUN = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+            const dRank = s => {
+                const idx = DAY_MON_SUN.findIndex(d => d.startsWith(s.slice(0, 3).toLowerCase()));
+                return idx >= 0 ? idx : 99;
+            };
+            const rA = dRank(sA), rB = dRank(sB);
+            if (rA !== rB) return rA - rB;
+        }
+
+        // 7. Shift / Period (Morning → Afternoon → Evening → Night)
+        if (/period|shift/.test(c)) {
+            const PERIOD_ORDER = ["morning", "afternoon", "evening", "night"];
+            const pRank = s => {
+                const idx = PERIOD_ORDER.indexOf(s.toLowerCase());
+                return idx >= 0 ? idx : 99;
+            };
+            const rA = pRank(sA), rB = pRank(sB);
+            if (rA !== rB) return rA - rB;
+        }
+
+        // 8. Date columns (ISO YYYY-MM-DD or parseable dates)
+        if (/date/.test(c)) {
+            const tA = Date.parse(sA), tB = Date.parse(sB);
+            if (Number.isFinite(tA) && Number.isFinite(tB)) return tA - tB;
+        }
+
+        // Fallback: natural numeric-aware alphabetical sort (e.g. Cam 2 before Cam 10)
+        return sA.localeCompare(sB, undefined, { numeric: true, sensitivity: "base" });
+    }
+
     function buildDynamicSlicers() {
         const wrap = document.getElementById("dynamicSlicers");
         wrap.innerHTML = "";
         const ds = getActiveDataset();
         if (!ds) return;
         const rm = ds.roleMap || {};
-        const cols = Array.from(new Set(["Year","Quadrant","Month","Period", rm.categoryCol, "Finding Keyword", rm.siteCol, rm.subCol].filter(Boolean))).filter(c => ds.columns.includes(c));
+        const cols = Array.from(new Set(["Year", "Quadrant", "Month", "Period", rm.categoryCol, "Finding Keyword", rm.siteCol, rm.subCol].filter(Boolean))).filter(c => ds.columns.includes(c));
         const records = getActiveRecords();
+
         cols.forEach((col, i) => {
             const card = document.createElement("div");
             card.className = "slicer-card" + (i >= 4 ? " secondary" : "");
-            const lbl = document.createElement("div"); lbl.className = "slicer-card-label"; lbl.textContent = col;
-            const sel = document.createElement("select");
-            sel.innerHTML = '<option value="ALL">All</option>';
+
+            const lbl = document.createElement("div");
+            lbl.className = "slicer-card-label";
+            lbl.textContent = col;
+
             const vals = new Set();
             records.forEach(r => { if (matchesFilters(r, col)) vals.add(String(r[col] ?? "Unidentified")); });
-            Array.from(vals).sort().forEach(v => { const o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o); });
-            sel.value = activeFilters[col] && vals.has(activeFilters[col]) ? activeFilters[col] : "ALL";
-            sel.onchange = () => { activeFilters[col] = sel.value; buildDynamicSlicers(); updateAllReadouts(); renderAllCharts(); };
-            card.appendChild(lbl); card.appendChild(sel); wrap.appendChild(card);
+            const sortedVals = Array.from(vals).sort((a, b) => compareSlicerValuesChrono(col, a, b));
+
+            const searchInput = document.createElement("input");
+            searchInput.type = "text";
+            searchInput.className = "slicer-search-input";
+            searchInput.placeholder = "Search...";
+            searchInput.value = slicerSearchTerms[col] || "";
+            searchInput.setAttribute("aria-label", `Search ${col}`);
+
+            const sel = document.createElement("select");
+
+            const populateOptions = (query) => {
+                const q = String(query || "").trim().toLowerCase();
+                const currentVal = activeFilters[col] && vals.has(activeFilters[col]) ? activeFilters[col] : "ALL";
+                sel.innerHTML = '<option value="ALL">All</option>';
+
+                let matchCount = 0;
+                sortedVals.forEach(v => {
+                    const isMatch = !q || v.toLowerCase().includes(q);
+                    if (isMatch || v === currentVal) {
+                        const o = document.createElement("option");
+                        o.value = v;
+                        o.textContent = (!isMatch && v === currentVal) ? `${v} (selected)` : v;
+                        sel.appendChild(o);
+                        if (isMatch) matchCount++;
+                    }
+                });
+
+                sel.value = currentVal;
+                lbl.textContent = q ? `${col} (${matchCount})` : col;
+            };
+
+            populateOptions(searchInput.value);
+
+            searchInput.addEventListener("input", () => {
+                slicerSearchTerms[col] = searchInput.value;
+                populateOptions(searchInput.value);
+            });
+
+            searchInput.addEventListener("keydown", (e) => {
+                if (e.key === "Escape") {
+                    searchInput.value = "";
+                    slicerSearchTerms[col] = "";
+                    populateOptions("");
+                }
+            });
+
+            sel.onchange = () => {
+                activeFilters[col] = sel.value;
+                buildDynamicSlicers();
+                updateAllReadouts();
+                renderAllCharts();
+            };
+
+            card.appendChild(lbl);
+            card.appendChild(searchInput);
+            card.appendChild(sel);
+            wrap.appendChild(card);
         });
     }
-    function resetFilters() { activeFilters = {}; buildDynamicSlicers(); updateAllReadouts(); renderAllCharts(); }
+
+    function resetFilters() {
+        activeFilters = {};
+        slicerSearchTerms = {};
+        buildDynamicSlicers();
+        updateAllReadouts();
+        renderAllCharts();
+    }
 
     function updateAllReadouts() {
         const ds = getActiveDataset();
