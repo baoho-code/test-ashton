@@ -2605,23 +2605,73 @@ function loadCustomWorkspace(slot) {
     function isExternalDatasetId(id) {
         return !!id && id !== DEFAULT_DATASET_ID && id !== MERGED_EXTERNAL_ID;
     }
+function pickBestCol(cols, exactName, regex) {
+        const lower = exactName.toLowerCase();
+        return cols.find(c => String(c).trim().toLowerCase() === lower)
+            || cols.find(c => regex.test(String(c).trim()))
+            || exactName;
+    }
 
-    function normalizeSameFormatRows(rawRows, fileName) {
+    function resolveSameFormatRoleMap(cols) {
+        return {
+            dateCol: pickBestCol(cols, "Date", /^(date|timestamp|created|day|ngay)/i),
+            categoryCol: pickBestCol(cols, "Violation", /violation|category|type|issue|reason/i),
+            siteCol: pickBestCol(cols, "Site", /site|location|plant|branch|whs|warehouse|region|area/i),
+            subCol: pickBestCol(cols, "Camera Number", /camera|cam\s*no|machine|device|line|zone/i),
+            findingCol: pickBestCol(cols, "Finding", /finding|desc|detail|note|comment|summary/i),
+            metricCol: pickBestCol(cols, "Key Violation", /key\s*viol|amount|score|cost|value|qty|count|severity/i)
+        };
+    }
+function normalizeSameFormatRows(rawRows, fileName) {
         const hIdx = detectBestHeaderRow(rawRows);
         const rawHeaders = extractHeaders(rawRows[hIdx] || []);
+        const findHeader = (exact, rx) => rawHeaders.find(h => String(h).trim().toLowerCase() === exact.toLowerCase())
+            || rawHeaders.find(h => rx.test(String(h).trim()))
+            || "";
+
+        const dateH = findHeader("Date", /^(date|timestamp|created|day|ngay)/i);
+        const timeH = findHeader("Time", /^(time|hour|hr)/i);
+        const findingH = findHeader("Finding", /finding|desc|detail|note|comment|summary/i);
+
         const records = rawRows.slice(hIdx + 1)
             .filter(r => Array.isArray(r) && r.some(c => String(c ?? "").trim() !== ""))
             .map(r => {
                 const o = { _sourceFile: fileName };
                 rawHeaders.forEach((h, c) => { o[h] = r[c] ?? ""; });
-                const p = parseDateSafe(o["Date"]);
-                if (o["Date"] !== undefined) o["Date"] = p.formatted;
+
+                const p = parseDateSafe(dateH ? o[dateH] : o["Date"]);
+                if (dateH && o[dateH] !== undefined) o[dateH] = p.formatted;
                 o._isoDate = p.iso;
+
+                if (p.dateObj) {
+                    const m = p.dateObj.getMonth();
+                    if (!o["Year"] || o["Year"] === "Unidentified") o["Year"] = String(p.dateObj.getFullYear());
+                    if (!o["Month"] || o["Month"] === "Unidentified") o["Month"] = MONTH_NAMES[m];
+                    if (!o["Quadrant"] || o["Quadrant"] === "Unidentified") o["Quadrant"] = "Q" + (Math.floor(m / 3) + 1);
+                } else {
+                    if (o["Year"] === undefined || o["Year"] === "") o["Year"] = "Unidentified";
+                    if (o["Month"] === undefined || o["Month"] === "") o["Month"] = "Unidentified";
+                    if (o["Quadrant"] === undefined || o["Quadrant"] === "") o["Quadrant"] = "Unidentified";
+                }
+
                 if (o["Year"] !== undefined && o["Year"] !== "Unidentified") o["Year"] = String(o["Year"]);
-                o["Finding Keyword"] = classifyKeyword(o["Finding"]);
+
+                if (!o["Period"] || o["Period"] === "") {
+                    const hrMatch = String(o["Hour"] ?? (timeH ? o[timeH] : "")).match(/^(\d{1,2})/);
+                    const hr = hrMatch ? Number(hrMatch[1]) : NaN;
+                    if (Number.isFinite(hr)) {
+                        o["Period"] = hr >= 6 && hr < 12 ? "Morning" : hr >= 12 && hr < 18 ? "Afternoon" : hr >= 18 && hr < 22 ? "Evening" : "Night";
+                    } else {
+                        o["Period"] = "Unknown";
+                    }
+                }
+
+                o["Finding Keyword"] = classifyKeyword(findingH ? o[findingH] : o["Finding"]);
                 return o;
             });
-        const cols = rawHeaders.includes("Finding Keyword") ? rawHeaders : [...rawHeaders, "Finding Keyword"];
+
+        const requiredCols = ["Year", "Quadrant", "Month", "Period", "Finding Keyword"];
+        const cols = Array.from(new Set([...rawHeaders, ...requiredCols]));
         return { cols, records, rawSlice: rawRows.slice(0, 200) };
     }
 
@@ -2636,7 +2686,7 @@ function loadCustomWorkspace(slot) {
             try {
                 const buffer = await file.arrayBuffer();
                 const wb = XLSX.read(buffer, { type: "array" });
-                const sheetName = wb.SheetNames[0];
+                const sheetName = wb.SheetNames.find(n => /fact\s*viol|violation/i.test(n)) || wb.SheetNames[0];
                 const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: "" });
                 const { cols, records, rawSlice } = normalizeSameFormatRows(rawRows, file.name);
                 const dsId = `ext_${file.name}::${sheetName}`;
@@ -2651,7 +2701,7 @@ function loadCustomWorkspace(slot) {
                     headers: cols,
                     records,
                     importedAt: new Date().toISOString(),
-                    roleMap: { dateCol: "Date", categoryCol: "Violation", siteCol: "Site", subCol: "Camera Number", findingCol: "Finding", metricCol: "Key Violation" },
+                    roleMap: resolveSameFormatRoleMap(cols),
                     rawRows: rawSlice
                 };
                 lastId = dsId;
@@ -2710,7 +2760,7 @@ function loadCustomWorkspace(slot) {
             headers: allCols,
             records: mergedRecords,
             importedAt: new Date().toISOString(),
-            roleMap: { dateCol: "Date", categoryCol: "Violation", siteCol: "Site", subCol: "Camera Number", findingCol: "Finding", metricCol: "Key Violation" },
+            roleMap: resolveSameFormatRoleMap(allCols),
             rawRows: []
         };
         activeDatasetId = MERGED_EXTERNAL_ID;
@@ -2916,13 +2966,36 @@ let slicerSearchTerms = {};
         wrap.innerHTML = "";
         const ds = getActiveDataset();
         if (!ds) return;
-        const rm = ds.roleMap || {};
-        const cols = Array.from(new Set(["Year", "Quadrant", "Month", "Period", rm.categoryCol, "Finding Keyword", rm.siteCol, rm.subCol].filter(Boolean))).filter(c => ds.columns.includes(c));
+        const rm = ds.roleMap || resolveSameFormatRoleMap(ds.columns || []);
+        const findCol = (name, rx) => {
+            if (!name) return "";
+            if (ds.columns.includes(name)) return name;
+            return ds.columns.find(c => String(c).trim().toLowerCase() === String(name).trim().toLowerCase())
+                || (rx ? ds.columns.find(c => rx.test(String(c).trim())) : "")
+                || "";
+        };
+
+        const orangeCols = [
+            findCol("Year", /^year$/i),
+            findCol("Quadrant", /^quadrant$|^quarter$|^qtr$/i),
+            findCol("Month", /^month(\s*name)?$/i),
+            findCol("Period", /^period$|^shift$/i)
+        ].filter(Boolean);
+
+        const greenCols = [
+            findCol(rm.categoryCol, /violation|category|type/i),
+            findCol("Finding Keyword", /finding\s*keyword/i),
+            findCol(rm.siteCol, /site|location|whs|warehouse/i),
+            findCol(rm.subCol, /camera|cam\s*no|device/i)
+        ].filter(Boolean);
+
+        const greenSet = new Set(greenCols);
+        const cols = Array.from(new Set([...orangeCols, ...greenCols]));
         const records = getActiveRecords();
 
-        cols.forEach((col, i) => {
+        cols.forEach((col) => {
             const card = document.createElement("div");
-            card.className = "slicer-card" + (i >= 4 ? " secondary" : "");
+            card.className = "slicer-card" + (greenSet.has(col) ? " secondary" : "");
 
             const lbl = document.createElement("div");
             lbl.className = "slicer-card-label";
