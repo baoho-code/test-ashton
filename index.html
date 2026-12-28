@@ -1449,10 +1449,30 @@ body.focus-mode #exitFocusBtn {
             font-size: calc(1em + 3px) !important;
         }
         #slpStickyNote { display: none !important; }
-    </style>
+    
+/* SLP requested sidebar controls */
+.slp-upload-orange {width:100%;background:#ea6a18!important;border:1px solid #f59e0b!important;color:#fff!important;font-weight:700;border-radius:7px;margin:0;cursor:pointer;transition:background .18s,transform .18s,box-shadow .18s;}
+.slp-upload-orange:hover,.slp-upload-orange:focus-visible {background:#c94e0b!important;transform:translateY(-1px);box-shadow:0 4px 12px rgba(234,106,24,.38);}
+.slp-arrow-toggle {min-width:34px;min-height:32px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
+.slp-export-menu {margin:5px 0 8px;}
+.slp-export-menu summary {list-style:none;display:flex;align-items:center;gap:9px;cursor:pointer;padding:9px 12px;border-radius:7px;background:#ea6a18;color:white;font-weight:700;}
+.slp-export-menu summary::-webkit-details-marker {display:none;}
+.slp-export-chevron {margin-left:auto;transition:transform .18s;}
+.slp-export-menu[open] .slp-export-chevron {transform:rotate(180deg);}
+.slp-export-options {display:flex;flex-direction:column;gap:5px;padding:7px 0 3px 10px;}
+.slp-export-options button {width:100%;text-align:left;}
+
+.slp-export-menu {max-width:180px;margin:5px 0 8px;}
+.slp-export-menu summary {background:transparent!important;color:inherit!important;border:1px solid #64748b!important;font-size:12px;padding:6px 9px;min-height:30px;}
+.slp-export-menu summary:hover {background:rgba(148,163,184,.16)!important;}
+.slp-export-options {min-width:235px;}
+.slp-save-load-bottom {margin-top:18px;padding-top:12px;border-top:1px solid #475569;}
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
 <body>
 <div class="app" id="appRoot">
@@ -1462,40 +1482,23 @@ body.focus-mode #exitFocusBtn {
         <div class="brand-row">
             <span class="brand-title">SLP Studio</span>
             <span class="brand-badge">Universal</span>
-            <div style="display:flex;flex-direction:column;align-items:center;gap:2px;"><button type="button" class="sidebar-toggle-desktop" style="margin:0;padding:4px 8px;" onclick="toggleDesktopSidebar()">◧ Panel</button><span style="font-size:10px;color:#94a3b8;line-height:1;">Tab to hide</span></div>
+            <button type="button" class="sidebar-toggle-desktop slp-arrow-toggle" onclick="toggleDesktopSidebar()" title="Close panel" aria-label="Close panel"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
         </div>
 
 <h3>1. Default Dataset</h3>
         <div class="sidebar-subbox" style="margin-bottom:10px;border:1px solid #334155;border-radius:8px;padding:8px;">
-            <div style="font-size:11px;color:#cbd5e1;margin-bottom:6px;">
-                No default data embedded. Link your own local file below.
-            </div>
-            <button type="button" class="w-100" onclick="loadSampleData()" style="border:1px solid #64748b;border-radius:6px;margin-bottom:6px;">Reload Default Data</button>
-            <button type="button" class="w-100" onclick="linkLocalDefaultFile()" style="background:#0f766e;border:1px solid #14b8a6;color:#ffffff;font-weight:600;border-radius:6px;margin-bottom:6px;">Link Local Default File (.xlsx)</button>
-            <button type="button" class="w-100" id="syncLinkedFileBtn" onclick="syncLinkedDefaultFile()" style="border:1px solid #64748b;border-radius:6px;margin-bottom:4px;">Sync Linked File Now</button>
-            <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#cbd5e1;margin:2px 0 0;cursor:pointer;">
-                <input type="checkbox" id="autoSyncLinkedChk" onchange="toggleAutoSyncLinked(this.checked)"> Auto-sync every 30s
-            </label>
-            <div id="linkedFileStatus" style="font-size:10px;color:#94a3b8;margin-top:4px;">No local file linked yet.</div>
+            <button type="button" class="w-100" onclick="window.location.reload()" style="border:1px solid #64748b;border-radius:6px;margin-bottom:6px;">Reload Default Data</button>
         </div>
 
-        <h3>2. External Excel Files (Same Format)</h3>
+        <h3>Import Excel File</h3>
         <div class="sidebar-subbox" style="margin-bottom:10px;border:1px solid #334155;border-radius:8px;padding:8px;">
-            <button type="button" class="w-100" onclick="document.getElementById('externalExcelInput').click()" style="background:#107c41;border:1px solid #16a34a;color:#ffffff;font-weight:700;border-radius:6px;margin-bottom:6px;">+ Upload Excel File(s)</button>
+            <button type="button" class="w-100" onclick="document.getElementById('externalExcelInput').click()" class="slp-upload-orange">+ Upload Excel File(s)</button>
             <input type="file" id="externalExcelInput" multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExternalSameFormatUpload(event)">
-            <label for="externalDatasetSelect" style="margin-top:4px;">Imported External Files</label>
-            <select id="externalDatasetSelect" onchange="switchExternalDataset()" style="border:1px solid #64748b;border-radius:6px;margin-bottom:6px;">
-                <option value="">-- No external files uploaded --</option>
-            </select>
-            <div class="d-flex gap-2" style="margin-bottom:6px;">
-                <button type="button" class="flex-fill" style="margin:0;padding:5px 8px;border:1px solid #64748b;border-radius:6px;" onclick="viewMergedExternalDatasets()">Merge All External</button>
-                <button type="button" style="border:1px solid #64748b;border-radius:6px;" onclick="removeSelectedExternalDataset()">Remove</button>
-            </div>
-            <button type="button" class="w-100" style="border:1px solid #64748b;border-radius:6px;" onclick="clearAllExternalDatasets()">Clear All External Files</button>
+            <select id="externalDatasetSelect" style="display:none;"></select>
         </div>
 
         <!-- Keep legacy hidden controls so existing buttons/functions never break -->
-        <input type="file" id="excelFilesInput" multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(event)">
+        <input type="file" id="excelFilesInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(event)">
         <input type="file" id="excelFolderInput" webkitdirectory directory multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(event)">
         <select id="datasetSelect" style="display:none;" onchange="switchActiveDataset()"></select>
         <div id="dataStatus" class="status-box">No file loaded yet. Upload any Excel/CSV file (or link a local file) to begin.</div>
@@ -1509,44 +1512,27 @@ body.focus-mode #exitFocusBtn {
     <label for="dateToInput" style="font-size:11px;color:#94a3b8;margin:4px 0 0;">End Date</label>
     <input type="date" id="dateToInput" class="form-control form-control-sm sidebar-date" title="End Date" onchange="this.classList.toggle('has-value', !!this.value); applyDateRangeFilter()">
 </div>
-    <div class="d-grid gap-1">
-        <button type="button" onclick="saveFilterBookmark()">Bookmark Current Filters</button>
-        <select id="bookmarkSelect" class="form-select form-select-sm" onchange="loadFilterBookmark(this.value)">
-            <option value="">-- Saved Filter Bookmarks --</option>
-        </select>
-        <button type="button" onclick="resetDashboardView()">One-Click Reset View</button>
-        <button type="button" onclick="document.body.classList.toggle('compact-mode')">Toggle Compact Mode</button>
-    </div>
-    <div class="d-flex flex-column gap-1 mt-2">
-    <div class="d-flex align-items-center justify-content-between gap-1">
-        <span style="font-size:11px;color:#cbd5e1;width:82px;">QuickSaveNo1</span>
-        <button type="button" class="flex-fill" style="margin:0;padding:4px 6px;font-size:10px;" onclick="saveCustomWorkspace('cctv')">Save current layout</button>
-        <button type="button" class="flex-fill" style="margin:0;padding:4px 6px;font-size:10px;" onclick="loadCustomWorkspace('cctv')">Load Saved</button>
-    </div>
-    <div class="d-flex align-items-center justify-content-between gap-1">
-        <span style="font-size:11px;color:#cbd5e1;width:82px;">QuickSaveNo2</span>
-        <button type="button" class="flex-fill" style="margin:0;padding:4px 6px;font-size:10px;" onclick="saveCustomWorkspace('inspection')">Save current layout</button>
-        <button type="button" class="flex-fill" style="margin:0;padding:4px 6px;font-size:10px;" onclick="loadCustomWorkspace('inspection')">Load Saved</button>
-    </div>
-    <div class="d-flex align-items-center justify-content-between gap-1">
-        <span style="font-size:11px;color:#cbd5e1;width:82px;">QuickSaveNo3</span>
-        <button type="button" class="flex-fill" style="margin:0;padding:4px 6px;font-size:10px;" onclick="saveCustomWorkspace('capa')">Save current layout</button>
-        <button type="button" class="flex-fill" style="margin:0;padding:4px 6px;font-size:10px;" onclick="loadCustomWorkspace('capa')">Load Saved</button>
-    </div>
-</div>
+    <select id="bookmarkSelect" style="display:none"><option value="">-- Saved Filter Bookmarks --</option></select>
 </div>
         <h3>Templates & Executive Actions</h3>
         <button class="bi-btn" onclick="openLayoutTemplateModal()">Choose Pre-Templated Layout</button>
         <button onclick="openChartBuilderModal()">+ Add Custom Chart</button>
         <button onclick="openExecutiveBriefModal()">Executive Summary Brief</button>
         <button onclick="openDataPreviewModal()">Inspect Cleaned Data Table</button>
-        <button onclick="exportCleanedXLSX()">Export Cleaned Data (.xlsx)</button>
-        <button onclick="exportSummaryCSV()">Export Chart Summary (.csv)</button>
-        <button onclick="exportReportPrintPDF()">Print / Save PDF Report</button>
-        <button type="button" onclick="createPowerPointFromCurrentCharts()">Create PPT (Current Charts)</button>
-        <button type="button" onclick="openCustomPptModal()">Custom PPT (Theme Search)</button>
+        <details class="slp-export-menu">
+            <summary><i class="fa-solid fa-file-export" aria-hidden="true"></i> Export <i class="fa-solid fa-chevron-down slp-export-chevron" aria-hidden="true"></i></summary>
+            <div class="slp-export-options">
+                <button type="button" onclick="exportCleanedXLSX()">Export Cleaned Data (.xlsx)</button>
+                <button type="button" onclick="exportSummaryCSV()">Export Chart Summary (.csv)</button>
+                <button type="button" onclick="exportReportPrintPDF()">Print / Save PDF Report</button>
+                <button type="button" onclick="createPowerPointFromCurrentCharts()">Create PPT (Current Charts)</button>
+                <button type="button" onclick="openCustomPptModal()">Custom PPT (Theme Search)</button>
+            </div>
+        </details>
 
-        <h3>Global Theme (All Charts)</h3>
+
+        <div style="display:none;">
+<h3>Global Theme (All Charts)</h3>
         <div class="sidebar-subbox">
             <div class="sidebar-subbox-title">Change Color of ALL Charts</div>
             <div class="btn-row">
@@ -1565,6 +1551,7 @@ body.focus-mode #exitFocusBtn {
             </div>
             <button type="button" class="primary-btn" onclick="applyGlobalThemeToAllCharts()" style="margin-top:6px;">Apply Colors to ALL Charts</button>
         </div>
+</div>
 
         <div id="chartInspectorSection" class="sidebar-subbox" style="display:none;">
             <div class="sidebar-subbox-title">Selected Chart Formatter</div>
@@ -1691,10 +1678,14 @@ body.focus-mode #exitFocusBtn {
 <h3>Investigation Workspace</h3>
 <button type="button" class="primary-btn" onclick="openInvestigationWorkspace()">Open Warehouse Investigation Mode</button>
 <div style="font-size:10px;color:#94a3b8;margin-top:4px;margin-bottom:6px;">Only applied for Fact_Violations.xlsx</div>
-        <h3>Save / Load Dashboard</h3>
+        
+        <div class="slp-save-load-bottom">        <h3>Save / Load Dashboard</h3>
         <button class="primary-btn" onclick="saveLayout()">Save Dashboard (.json)</button>
         <button onclick="document.getElementById('loadLayoutInput').click()">Load Dashboard (.json)</button>
         <input type="file" id="loadLayoutInput" accept=".json" style="display:none" onchange="loadLayout(event)">
+
+
+</div>
     </aside>
 
     <main class="workspace">
@@ -1702,7 +1693,7 @@ body.focus-mode #exitFocusBtn {
             <header class="topbar">
                 <div class="topbar-group">
                     <button type="button" class="mobile-menu-btn" onclick="toggleMobileSidebar()">☰ Tools</button>
-                    <div id="topbarPanelWrap" style="display:none;flex-direction:column;align-items:center;gap:2px;"><button type="button" class="sidebar-toggle-desktop" style="margin:0;padding:4px 8px;" onclick="toggleDesktopSidebar()">◧ Panel</button><span style="font-size:10px;color:#94a3b8;line-height:1;">Tap to show</span></div>
+                    <div id="topbarPanelWrap" style="display:none;align-items:center;"><button type="button" class="sidebar-toggle-desktop slp-arrow-toggle" onclick="toggleDesktopSidebar()" title="Open panel" aria-label="Open panel"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button></div>
                     <strong style="font-size:14px;">Universal Excel BI Studio</strong>
                     <button type="button" class="mobile-filter-btn" onclick="toggleMobileSlicers()">Filters</button>
                 </div>
@@ -2748,38 +2739,14 @@ function loadCustomWorkspace(slot) {
     showToast(`Loaded "${slot.toUpperCase()}" workspace preset.`);
 }
  function loadSampleData() {
-        const rawRows = [];
-        const headers = rawRows[0];
-        const records = rawRows.slice(1).map(r => {
-            const o = {};
-            headers.forEach((h, c) => { o[h] = r[c]; });
-            const p = parseDateSafe(o["Date"]);
-            o["Date"] = p.formatted;
-            o._isoDate = p.iso;
-            if (o["Year"] !== undefined && o["Year"] !== "Unidentified") o["Year"] = String(o["Year"]);
-            o["Finding Keyword"] = classifyKeyword(o["Finding"]);
-            return o;
-        });
-        const id = "Fact_Violations.xlsx::Fact Violation";
-        const cols = headers.includes("Finding Keyword") ? headers : [...headers, "Finding Keyword"];
-        datasets[id] = {
-            id,
-            label: "Fact_Violations.xlsx (Fact Violation • " + records.length + " rows)",
-            fileName: "Fact_Violations.xlsx",
-            sheetName: "Fact Violation",
-            headerRowNumber: 1,
-            columns: cols,
-            headers: cols,
-            records,
-            importedAt: new Date().toISOString(),
-            roleMap: { dateCol: "Date", categoryCol: "Violation", siteCol: "Site", subCol: "Camera Number", findingCol: "Finding", metricCol: "Key Violation" },
-            rawRows: rawRows.slice(0, 200)
-        };
-        pendingWorkbook = { fileName: "Fact_Violations.xlsx", sheetNames: ["Fact Violation"], sheetsRaw: { "Fact Violation": rawRows.slice(0, 200) } };
-        refreshDatasetDropdown(id);
-        if (typeof updateDataRefreshBadge === "function") updateDataRefreshBadge();
-        if (typeof refreshBookmarkDropdown === "function") refreshBookmarkDropdown();
-        autoBuildDashboard();
+        // Initial empty state: no bundled workbook is available.
+        Object.keys(datasets).forEach(key => delete datasets[key]);
+        activeDatasetId = "";
+        pendingWorkbook = null;
+        const status = document.getElementById("dataStatus");
+        if (status) status.textContent = "No file loaded yet. Upload Excel/CSV file(s) to begin.";
+        const badge = document.getElementById("dataRefreshBadge");
+        if (badge) badge.textContent = "No source loaded";
     }
 
     function getActiveDataset() { return datasets[activeDatasetId] || null; }
@@ -3413,7 +3380,7 @@ let slicerSearchTerms = {};
         ["1. Default Dataset", "1. Dữ liệu mặc định"],
         ["2. External Excel Files (Same Format)", "2. File Excel bên ngoài (Cùng định dạng)"],
         ["Reload Default Data", "Tải lại dữ liệu mặc định"],
-        ["+ Upload Excel File(s)", "+ Tải lên file Excel"],
+        ["+ Upload Excel File", "+ Tải lên file Excel"],
         ["Merge All External", "Gộp tất cả file ngoài"],
         ["Remove", "Xóa"],
         ["Clear All External Files", "Xóa tất cả file ngoài"],
@@ -4583,8 +4550,8 @@ attachLongPressFullscreen(card, cfg);
         <div class="chart-card-subtitle"></div>
     </div>
     <div class="chart-card-actions">
-        <button type="button" class="chart-pill-btn" data-drill="1">Rows</button>
-        <button type="button" class="chart-pill-btn" data-png="1" title="Download chart">Download ⬇</button>
+        <button type="button" class="chart-pill-btn" data-drill="1" title="View Rows"><i class="fa-solid fa-table"></i></button>
+        <button type="button" class="chart-pill-btn" data-png="1" title="Download chart"><i class="fa-solid fa-download"></i></button>
         <span class="chart-badge"></span>
     </div>
 `;
@@ -4606,7 +4573,24 @@ hdr.querySelector(".chart-badge").textContent = cfg.chartType;
 hdr.querySelector("[data-png]")?.addEventListener("click", e => {
     e.stopPropagation();
     const inst = chartInstances.get(cfg.id);
-    if (!inst) { showToast("No chart image available."); return; }
+    if (!inst) {
+        const targetCard = e.currentTarget.closest(".chart-card") || card;
+        if (targetCard && typeof html2canvas === "function") {
+            const fname = `${(cfg.title || "chart").replace(/[^\w\-]+/g, "_")}.png`;
+            html2canvas(targetCard, { backgroundColor: targetCard.style.backgroundColor || "#ffffff", scale: 2, useCORS: true })
+                .then(c => {
+                    const a = document.createElement("a");
+                    a.href = c.toDataURL("image/png");
+                    a.download = fname;
+                    a.click();
+                    showToast(`Exported ${fname}`);
+                })
+                .catch(() => showToast("Could not export chart image."));
+            return;
+        }
+        showToast("No chart image available.");
+        return;
+    }
     const a = document.createElement("a");
     a.href = inst.toBase64Image("image/png", 1);
     a.download = `${(cfg.title || "chart").replace(/[^\w\-]+/g, "_")}.png`;
@@ -6804,6 +6788,13 @@ loadSampleData();
             });
             inst.update("none");
         }
+        // Also apply full [Primary, Secondary, ...extras] palette to HTML-based Treemap & Matrix cards
+        if (typeof selectedChartId !== "undefined" && selectedChartId) {
+            const selCard = document.querySelector(`.chart-card[data-id="${selectedChartId}"], .chart-card.selected, .chart-card.active`);
+            if (selCard && typeof applyPaletteToDomChart === "function") {
+                applyPaletteToDomChart(selCard, fullPalette);
+            }
+        }
     }
 
 
@@ -7020,8 +7011,9 @@ loadSampleData();
     async function linkLocalDefaultFile() {
         const statusEl = document.getElementById("linkedFileStatus");
         if (typeof window.showOpenFilePicker !== "function") {
-            if (statusEl) statusEl.textContent = "Use Chrome or Edge for direct local file linking.";
-            if (typeof showToast === "function") showToast("Open this page in Chrome or Edge to link a local file.");
+            if (statusEl) statusEl.textContent = "Browser doesn't support live handles — opening file picker instead.";
+            const inp = document.getElementById("externalExcelInput");
+            if (inp) inp.click();
             return;
         }
         try {
@@ -7042,8 +7034,10 @@ loadSampleData();
             await syncLinkedDefaultFile();
         } catch (err) {
             if (err && err.name !== "AbortError") {
-                if (statusEl) statusEl.textContent = "Could not link file.";
-                console.warn("linkLocalDefaultFile error:", err);
+                if (statusEl) statusEl.textContent = "Live link blocked here — opening standard file picker.";
+                const inp = document.getElementById("externalExcelInput");
+                if (inp) inp.click();
+                console.warn("linkLocalDefaultFile fallback:", err);
             }
         }
     }
@@ -7077,17 +7071,27 @@ loadSampleData();
             }
             const cols = Object.keys(rows[0]);
             const defId = (typeof DEFAULT_DATASET_ID !== "undefined") ? DEFAULT_DATASET_ID : Object.keys(datasets)[0];
-            if (defId && datasets[defId]) {
-                datasets[defId].records = rows;
-                datasets[defId].columns = cols;
-                datasets[defId].label = `${file.name}::${firstSheet}`;
-                activeDatasetId = defId;
-                activeFilters = {};
-                if (typeof buildDynamicSlicers === "function") buildDynamicSlicers();
-                if (typeof autoBuildDashboard === "function") autoBuildDashboard();
-                if (typeof renderAllCharts === "function") renderAllCharts();
-                if (typeof updateAllReadouts === "function") updateAllReadouts();
+            const targetId = defId || "linked_local_default";
+            if (!datasets[targetId]) {
+                datasets[targetId] = {
+                    id: targetId,
+                    label: `${file.name}::${firstSheet}`,
+                    records: rows,
+                    columns: cols,
+                    headerRowNumber: 1,
+                    roleMap: {}
+                };
+            } else {
+                datasets[targetId].records = rows;
+                datasets[targetId].columns = cols;
+                datasets[targetId].label = `${file.name}::${firstSheet}`;
             }
+            activeDatasetId = targetId;
+            activeFilters = {};
+            if (typeof buildDynamicSlicers === "function") buildDynamicSlicers();
+            if (typeof autoBuildDashboard === "function") autoBuildDashboard();
+            if (typeof renderAllCharts === "function") renderAllCharts();
+            if (typeof updateAllReadouts === "function") updateAllReadouts();
             const ts = new Date().toLocaleTimeString();
             if (statusEl) statusEl.textContent = `Synced: ${file.name} (${rows.length} rows @ ${ts})`;
             if (typeof showToast === "function") showToast(`Synced ${file.name} (${rows.length} rows).`);
@@ -7176,6 +7180,58 @@ loadSampleData();
     window.addEventListener("load", () => {
         setTimeout(restoreLinkedFileOnLoad, 400);
     });
+
+
+    // === MATRIX & TREEMAP PNG DOWNLOAD + FULL PALETTE SUPPORT ===
+    document.addEventListener("click", function(e) {
+        const btn = e.target && e.target.closest ? e.target.closest('[data-png="1"]') : null;
+        if (!btn) return;
+        const card = btn.closest(".chart-card");
+        if (!card) return;
+        const hasRealChart = !!(card.querySelector("canvas") && typeof Chart !== "undefined" && Chart.getChart && Chart.getChart(card.querySelector("canvas")));
+        const isDomChart = !!(card.querySelector(".matrix-table, .treemap-grid, .treemap-tile, .treemap-block, .tm-cell, table"));
+        if (hasRealChart && !isDomChart) return; // only let Chart.js handler run for pure canvas charts
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof html2canvas !== "function") {
+            if (typeof showToast === "function") showToast("html2canvas is still loading, try again in a moment.");
+            return;
+        }
+        const titleEl = card.querySelector(".chart-card-title, h3, h4, strong");
+        const fileName = ((titleEl ? titleEl.textContent : "chart").trim().replace(/[^a-z0-9_-]+/gi, "_") || "chart") + ".png";
+        html2canvas(card, { backgroundColor: card.style.backgroundColor || "#ffffff", scale: 2, useCORS: true }).then(rendered => {
+            const a = document.createElement("a");
+            a.href = rendered.toDataURL("image/png");
+            a.download = fileName;
+            a.click();
+            if (typeof showToast === "function") showToast(`Downloaded ${fileName}`);
+        }).catch(err => {
+            console.warn("html2canvas export error:", err);
+            if (typeof showToast === "function") showToast("Could not export chart image.");
+        });
+    }, true);
+
+    function applyPaletteToDomChart(card, fullPalette) {
+        if (!card || !fullPalette || !fullPalette.length) return;
+        // Treemap blocks
+        const tiles = card.querySelectorAll(".treemap-tile, .treemap-block, .tm-cell, .treemap-grid > div");
+        tiles.forEach((el, i) => {
+            el.style.background = fullPalette[i % fullPalette.length];
+            el.style.backgroundColor = fullPalette[i % fullPalette.length];
+        });
+        // Matrix / cross-tab cells with numeric values
+        const cells = card.querySelectorAll(".matrix-table td, table td");
+        let ci = 0;
+        cells.forEach(td => {
+            const val = parseFloat(String(td.textContent || "").replace(/[^0-9.-]/g, ""));
+            if (Number.isFinite(val) && val > 0 && !td.querySelector("th")) {
+                const col = fullPalette[ci % fullPalette.length];
+                td.style.backgroundColor = col;
+                td.style.color = "#ffffff";
+                ci++;
+            }
+        });
+    }
 
 </script>
 <div id="chartFullscreenBackdrop" onclick="closeFullscreenChart()"></div>
