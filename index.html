@@ -1478,6 +1478,14 @@ body.focus-mode #exitFocusBtn {
 <div class="app" id="appRoot">
     <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
 
+
+<style>
+.kv-panel { margin-bottom:12px; padding:10px; border:1px solid #475569; border-radius:8px; }
+.kv-add {display:flex;gap:6px;align-items:center}.kv-add input {min-width:0;flex:1}.sidebar .kv-add button {width:38px;flex:0 0 38px;background:#ea6a18;color:white;font-size:22px;font-weight:700;padding:4px}.sidebar .kv-add button:hover {background:#c2510d}
+.kv-chips {display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}.kv-chip {display:inline-flex;align-items:center;gap:5px;background:#334155;color:#fff;border-radius:16px;padding:3px 5px 3px 9px;font-size:12px;max-width:100%;overflow-wrap:anywhere}.sidebar .kv-chip button {width:auto;padding:0 5px;background:transparent;color:#fda4af;font-size:17px}
+.kv-stats {padding:8px;border-radius:6px;background:#7c2d12;color:white;margin:7px 0;font-size:13px}.kv-stats strong {font-size:22px}.kv-check {display:flex!important;align-items:center;gap:7px;line-height:1.4}.kv-check input {accent-color:#ea6a18;flex-shrink:0}.kv-hint {font-size:11px;color:#cbd5e1;margin-top:6px;overflow-wrap:anywhere}.kv-results {margin-top:9px;color:#e2e8f0;font-size:12px}.kv-results summary {cursor:pointer}.kv-match-list {max-height:260px;overflow:auto;margin-top:7px}.kv-item {padding:7px 4px;border-bottom:1px solid #475569;overflow-wrap:anywhere}.kv-item small {display:block;color:#fbbf24;margin-top:3px}.kv-empty {padding:8px 0;color:#cbd5e1}
+</style>
+
     <aside id="appSidebar" class="sidebar">
         <div class="brand-row">
             <span class="brand-title">SLP Studio</span>
@@ -1496,6 +1504,18 @@ body.focus-mode #exitFocusBtn {
             <input type="file" id="externalExcelInput" multiple accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExternalSameFormatUpload(event)">
             <select id="externalDatasetSelect" style="display:none;"></select>
         </div>
+
+
+        <h3>Key Violation Detection</h3>
+        <section class="sidebar-subbox kv-panel" aria-label="Key Violation Detection">
+          <label for="kvInput">Finding keywords</label>
+          <div class="kv-add"><input id="kvInput" type="text" placeholder="e.g. forklift, PPE" maxlength="120" aria-label="New violation keyword"><button type="button" id="kvAdd" title="Add keyword">+</button></div>
+          <div id="kvChips" class="kv-chips" aria-live="polite"></div>
+          <div class="kv-stats"><strong id="kvCount">0</strong> Key Violations <span id="kvTotal">/ 0 records</span></div>
+          <label class="kv-check"><input type="checkbox" id="kvOnly"> Show only Key Violations (filter dashboard)</label>
+          <div id="kvSource" class="kv-hint">Upload Excel and add keywords to start.</div>
+          <details class="kv-results"><summary>Matched violation records <span id="kvMatchCount"></span></summary><div id="kvMatches" class="kv-match-list"></div></details>
+        </section>
 
         <!-- Keep legacy hidden controls so existing buttons/functions never break -->
         <input type="file" id="excelFilesInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelUpload(event)">
@@ -1980,6 +2000,78 @@ body.focus-mode #exitFocusBtn {
     const PALETTE = ["#ea6a18","#053b44","#2563eb","#10b981","#c59b17","#6366f1","#0d9488","#64748b"];
 
     let datasets = {};
+    // Key Violation matching uses the Finding column (Excel G, from row 6 onward).
+    const KV_STORAGE_KEY = 'slp_key_violation_keywords_v1';
+    let kvKeywords = [];
+    let kvOnly = false;
+    try { const saved = JSON.parse(localStorage.getItem(KV_STORAGE_KEY) || '[]'); if (Array.isArray(saved)) kvKeywords = saved.filter(v => typeof v === 'string' && v.trim()).slice(0,100).map(v => v.trim()); } catch (_) {}
+    function kvColumn() {
+        const cols = getActiveColumns();
+        return cols.find(c => String(c).trim().toLowerCase() === 'finding') || cols.find(c => /^(finding|findings|finding description)$/i.test(String(c).trim())) || cols[6] || null;
+    }
+    function kvHits(row, col) {
+        if (!col || !kvKeywords.length) return [];
+        const text = String(row[col] ?? '').toLocaleLowerCase();
+        return kvKeywords.filter(k => text.includes(k.toLocaleLowerCase()));
+    }
+    function kvSave() { try { localStorage.setItem(KV_STORAGE_KEY, JSON.stringify(kvKeywords)); } catch (_) {} }
+    function kvRefreshDashboard() {
+        if (typeof updateAllReadouts === 'function') updateAllReadouts();
+        if (typeof renderAllCharts === 'function') renderAllCharts();
+    }
+    function kvAddKeyword() {
+        const el = document.getElementById('kvInput');
+        const value = (el?.value || '').trim();
+        if (!value) return;
+        if (kvKeywords.some(k => k.toLocaleLowerCase() === value.toLocaleLowerCase())) { if (el) el.value = ''; return; }
+        if (kvKeywords.length >= 100) { alert('Maximum 100 keywords.'); return; }
+        kvKeywords.push(value); if (el) el.value = ''; kvSave(); kvRefreshDashboard();
+    }
+    function kvRender() {
+        const chips = document.getElementById('kvChips');
+        if (!chips) return;
+        chips.replaceChildren();
+        kvKeywords.forEach((word, index) => {
+            const chip = document.createElement('span'); chip.className = 'kv-chip';
+            const text = document.createElement('span'); text.textContent = word;
+            const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.title = 'Remove ' + word; remove.setAttribute('aria-label','Remove '+word);
+            remove.addEventListener('click', () => { kvKeywords.splice(index,1); kvSave(); kvRefreshDashboard(); });
+            chip.append(text,remove); chips.append(chip);
+        });
+        const col = kvColumn(), rows = getActiveRecords();
+        // Summary is calculated on records matching the existing slicers/search/date, before the Key Violation toggle.
+        const scoped = rows.filter(r => kvPassBaseFilters(r));
+        const matches = col ? scoped.map((r,i) => ({r, i, hits:kvHits(r,col)})).filter(x => x.hits.length) : [];
+        document.getElementById('kvCount').textContent = matches.length.toLocaleString();
+        document.getElementById('kvTotal').textContent = '/ ' + scoped.length.toLocaleString() + ' records';
+        document.getElementById('kvMatchCount').textContent = '(' + matches.length + ')';
+        document.getElementById('kvSource').textContent = !getActiveDataset() ? 'Upload an Excel file to start.' : !col ? 'Finding column (G) not found in the selected dataset.' : !kvKeywords.length ? 'Add keywords to identify Key Violations.' : 'Searching Finding column: ' + col + ' (case-insensitive, partial text match).';
+        const list = document.getElementById('kvMatches'); list.replaceChildren();
+        matches.slice(0,100).forEach(({r,hits}) => {
+            const item=document.createElement('div'); item.className='kv-item';
+            const content=document.createElement('div'); content.textContent=String(r[col]??'');
+            const meta=document.createElement('small'); meta.textContent='Matched: '+hits.join(', ');
+            item.append(content,meta); list.append(item);
+        });
+        if (!matches.length) { const empty=document.createElement('div'); empty.className='kv-empty'; empty.textContent='No matching violations.'; list.append(empty); }
+        if (matches.length>100) { const more=document.createElement('div'); more.className='kv-empty'; more.textContent='Showing first 100 of '+matches.length+' matches. Use the dashboard filter for all.'; list.append(more); }
+    }
+    function kvPassBaseFilters(r) {
+        if (!Object.entries(activeFilters).every(([c,v]) => !v || v === 'ALL' || String(r[c] ?? 'Unidentified') === v)) return false;
+        if (quickSearchTerm && !Object.values(r).some(v => String(v ?? '').toLowerCase().includes(quickSearchTerm))) return false;
+        if ((dateFromVal || dateToVal) && r._isoDate) {
+            if (dateFromVal && r._isoDate < dateFromVal) return false;
+            if (dateToVal && r._isoDate > dateToVal) return false;
+        }
+        return true;
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('kvAdd')?.addEventListener('click', kvAddKeyword);
+        document.getElementById('kvInput')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); kvAddKeyword(); } });
+        document.getElementById('kvOnly')?.addEventListener('change', e => { kvOnly=e.target.checked; kvRefreshDashboard(); });
+        kvRender();
+    });
+
     let activeDatasetId = "";
     let layoutMode = "grid";
     let activeTemplateId = "exec3x3";
@@ -3021,6 +3113,7 @@ function normalizeSameFormatRows(rawRows, fileName) {
             if (dateFromVal && r._isoDate < dateFromVal) return false;
             if (dateToVal && r._isoDate > dateToVal) return false;
         }
+        if (kvOnly && !kvHits(r, kvColumn()).length) return false;
         return true;
     });
 }
@@ -3669,6 +3762,7 @@ let slicerSearchTerms = {};
     function updateAllReadouts() {
         const ds = getActiveDataset();
         const filtered = getFilteredRecords();
+        kvRender();
         const total = getActiveRecords().length;
         document.getElementById("filteredBadge").textContent = `${filtered.length} / ${total} Records`;
         const totalTitleEl = document.querySelector('#kpiTotal')?.previousElementSibling;
@@ -3941,6 +4035,7 @@ let slicerSearchTerms = {};
     function updateAllReadouts() {
         const ds = getActiveDataset();
         const filtered = getFilteredRecords();
+        kvRender();
         const total = getActiveRecords().length;
         document.getElementById("filteredBadge").textContent = `${filtered.length} / ${total} Records`;
         document.getElementById("kpiTotal").textContent = String(filtered.length);
@@ -4309,11 +4404,11 @@ function isDateValue(v) {
         }
         if (catCol) {
             list.push({
-                title: metricCol ? `Violations & ${metricCol} by Type` : `Violations by ${catCol}`,
+                title: /^violation$/i.test(catCol) ? "Violations & Key Violation by Type" : (metricCol ? `Violations & ${metricCol} by Type` : `Violations by ${catCol}`),
                 subtitle: "PIV, Cell Phone, Foam, PPE & warehouse risks",
-                chartType: metricCol ? "comboBar" : "bar",
+                chartType: /^violation$/i.test(catCol) ? "comboBar" : (metricCol ? "comboBar" : "bar"),
                 categoryCol: catCol, valueCol: metricCol || catCol,
-                agg: metricCol ? "countAndKey" : "count", sortOrder: "desc", span: "1"
+                agg: /^violation$/i.test(catCol) ? "countAndKey" : (metricCol ? "countAndKey" : "count"), sortOrder: "desc", span: "1"
             });
         }
         if (siteCol && siteCol !== catCol) {
@@ -4560,7 +4655,7 @@ attachLongPressFullscreen(card, cfg);
 `;
 const titleEl = hdr.querySelector(".chart-card-title");
 titleEl.style.color = cfg.titleColor || "#0f172a";
-titleEl.textContent = cfg.title || "Untitled Chart";
+titleEl.textContent = /^violation$/i.test(String(cfg.categoryCol || '').trim()) && ["bar", "comboBar"].includes(cfg.chartType) ? "Violations & Key Violation by Type" : (cfg.title || "Untitled Chart");
 hdr.querySelector(".chart-card-subtitle").textContent = cfg.subtitle || `by ${cfg.categoryCol}`;
 hdr.querySelector(".chart-badge").textContent = cfg.chartType;
             hdr.querySelector("[data-drill]").addEventListener("click", e => {
@@ -4663,7 +4758,7 @@ hdr.querySelector("[data-png]")?.addEventListener("click", e => {
         const isHoriz = cfg.chartType === "horizontalBar";
         const isWF = cfg.chartType === "waterfall";
         const isLine = cfg.chartType === "line" || cfg.chartType === "area";
-        const isCombo = cfg.chartType === "comboBar" || cfg.agg === "countAndKey";
+        const isCombo = cfg.chartType === "comboBar" || cfg.agg === "countAndKey" || (/^violation$/i.test(String(cfg.categoryCol || '').trim()) && ["bar", "comboBar"].includes(cfg.chartType));
         const isRadial = cfg.chartType === "pie" || cfg.chartType === "doughnut";
         const jsType = isHoriz || isWF || isCombo ? "bar" : (cfg.chartType === "area" ? "line" : cfg.chartType);
 
@@ -4684,9 +4779,18 @@ hdr.querySelector("[data-png]")?.addEventListener("click", e => {
             labels.push("Year Total"); fl.push([0, series.yearTotal !== null ? series.yearTotal : run]); cols.push("#2563eb");
             datasets = [{ label: "Count", data: fl, backgroundColor: cols, borderRadius: 4 }];
         } else if (isCombo) {
+            const isViolationType = /^violation$/i.test(String(cfg.categoryCol || '').trim());
+            let keyValues = series.secondaryValues;
+            if (isViolationType) {
+                const findingCol = kvColumn();
+                const scopedRows = getFilteredRecords();
+                keyValues = labels.map(label => scopedRows.filter(r =>
+                    String(r[cfg.categoryCol] ?? '').trim() === String(label).trim() && kvHits(r, findingCol).length > 0
+                ).length);
+            }
             datasets = [
                 { label: "Count", data: series.values, backgroundColor: cfg.primaryColor, borderRadius: 3 },
-                { label: cfg.valueCol || "Metric", data: series.secondaryValues, backgroundColor: cfg.secondaryColor, borderRadius: 3 }
+                { label: isViolationType ? "Key Violation" : (cfg.valueCol || "Metric"), data: keyValues, backgroundColor: cfg.secondaryColor, borderRadius: 3 }
             ];
         } else {
             const bg = isRadial ? labels.map((_, i) => PALETTE[i % PALETTE.length]) : cfg.primaryColor;
