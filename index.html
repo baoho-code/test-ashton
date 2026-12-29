@@ -2845,7 +2845,7 @@ function normalizeSameFormatRows(rawRows, fileName) {
                 const sheetName = wb.SheetNames.find(n => /fact\s*viol|violation/i.test(n)) || wb.SheetNames[0];
                 const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: "", raw: false, dateNF: "mm/dd/yyyy" });
                 const { cols, records, rawSlice } = normalizeSameFormatRows(rawRows, file.name);
-                const dsId = `ext_${file.name}::${sheetName}`;
+                const dsId = `ext_${Date.now()}_${Math.random().toString(36).slice(2, 10)}_${file.name}::${sheetName}`;
                 datasets[dsId] = {
                     id: dsId,
                     isDefault: false,
@@ -2870,10 +2870,13 @@ function normalizeSameFormatRows(rawRows, fileName) {
         }
 
         if (addedCount > 0) {
-            refreshDatasetDropdown(lastId);
-            autoBuildDashboard();
-            document.getElementById("dataStatus").textContent = `Imported ${addedCount} external file(s) (${totalRows} rows). Default Fact_Violations.xlsx is untouched.`;
-            showToast(`Added ${addedCount} external file(s) (${totalRows} rows).`);
+            // Automatically combine every uploaded external file into one active dataset.
+            // The bundled default dataset remains separate and unchanged.
+            viewMergedExternalDatasets();
+            const allExternalIds = Object.keys(datasets).filter(isExternalDatasetId);
+            const mergedTotal = datasets[MERGED_EXTERNAL_ID].records.length;
+            document.getElementById("dataStatus").textContent = `Auto-merged ${allExternalIds.length} external file(s) (${mergedTotal} rows). Added ${addedCount} file(s) in this upload. Default Fact_Violations.xlsx is untouched.`;
+            showToast(`Merged ${allExternalIds.length} Excel file(s) into ${mergedTotal} rows.`);
         }
     }
 
@@ -2971,10 +2974,10 @@ function normalizeSameFormatRows(rawRows, fileName) {
             placeholder.value = "";
             placeholder.textContent = extIds.length ? `-- Select external file (${extIds.length}) --` : "-- No external files uploaded --";
             extSel.appendChild(placeholder);
-            if (extIds.length > 1) {
+            if (extIds.length > 0) {
                 const mergedOpt = document.createElement("option");
                 mergedOpt.value = MERGED_EXTERNAL_ID;
-                mergedOpt.textContent = `★ Merge All External (${extIds.length} files)`;
+                mergedOpt.textContent = `★ Auto-Merged External (${extIds.length} files)`;
                 extSel.appendChild(mergedOpt);
             }
             extIds.forEach(k => {
